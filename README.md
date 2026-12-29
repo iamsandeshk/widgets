@@ -1,6 +1,6 @@
 # Widgetzy
 
-Home screen widgets for Android, all drawn by one engine. Kotlin, Jetpack Compose for the app, RemoteViews for the widgets.
+302 home screen widgets for Android, all drawn by one engine. Kotlin, Jetpack Compose for the app, RemoteViews for the widgets.
 
 | Module | What it holds |
 | --- | --- |
@@ -17,11 +17,19 @@ Home screen widgets for Android, all drawn by one engine. Kotlin, Jetpack Compos
 
 Tests fail if either is missing, if two widgets look alike, or if one uses too much memory.
 
+## Live time
+
+Launchers allow only the phone's own fonts in text that ticks by itself. A styled clock such as Cracked or Liquid glass is that same text in layers: cut into bands, shifted, mirrored, or hidden behind a mask drawn by `Frame.cover`. It stays right to the minute without an alarm or a background service. See `StyledClocks.kt`.
+
 ## Building
 
 `./gradlew :app:assembleDebug` and `./gradlew test`. Tests save pictures of every widget to `app/build/sheets` and of the app to `app/build/screens`.
 
+To look at a few widgets in every theme and size: `./gradlew :app:testDebugUnitTest --tests '*one category*' -Pcategory=Games`. A keyword works too.
+
 ## Before releasing
 
-- Set `weather_contact` in `data/src/main/res/values/strings.xml` to an email address or website. MET Norway requires one and may block apps without it.
+- Set `weather_contact` in `data/src/main/res/values/config.xml` to an email address or website. MET Norway requires one and may block apps without it.
 - Sign with your own key. `keystore/debug.keystore` is only for test builds.
+
+Try these on a real phone, since tests can't: the styled clocks in your launcher (some phones replace the system fonts), dice and coin animations, music controls with a player running, calendar and contact permissions, the compass and other sensors, the flashlight, alarms and timers, and live weather.

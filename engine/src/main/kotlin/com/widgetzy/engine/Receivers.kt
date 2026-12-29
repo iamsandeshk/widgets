@@ -10,10 +10,15 @@ import android.media.AudioManager
 import android.os.Bundle
 import android.view.KeyEvent
 import com.widgetzy.catalog.Calculator
+import com.widgetzy.catalog.Counts
+import com.widgetzy.catalog.GameWords
+import com.widgetzy.catalog.Games
 import com.widgetzy.catalog.Source
+import com.widgetzy.catalog.WidgetConfig
 import com.widgetzy.catalog.WidgetSize
 import com.widgetzy.data.Action
 import com.widgetzy.data.Action.Kind
+import com.widgetzy.data.DeviceSource
 import java.time.LocalDate
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -84,7 +89,11 @@ class ActionReceiver : BroadcastReceiver() {
         when (action.kind) {
             Kind.CALC -> stores.updateWidget(id) { it.copy(calc = Calculator.press(it.calc, action.arg)) }
 
-            Kind.COUNT -> stores.updateWidget(id) { it.copy(count = it.count + (action.arg.toIntOrNull() ?: 0)) }
+            Kind.COUNT -> stores.updateWidget(id) { Counts.add(it, action.arg, LocalDate.now()) }
+
+            Kind.ADJUST -> stores.updateWidget(id) { it.copy(numbers = Counts.adjust(it.numbers, action.arg)) }
+
+            Kind.TYPE -> stores.updateWidget(id) { it.copy(numbers = Counts.type(it.numbers, action.arg)) }
 
             Kind.TASK -> stores.updateWidget(id) { config ->
                 config.copy(tasks = config.tasks.map { if ("${it.id}" == action.arg) it.copy(done = !it.done) else it })
@@ -105,11 +114,56 @@ class ActionReceiver : BroadcastReceiver() {
 
             Kind.STOPWATCH_RESET -> stores.updateWidget(id) { it.copy(startedAt = null, elapsed = 0) }
 
+            Kind.PLAY -> {
+                // Taps during an animation are dropped, or they would change what it is revealing.
+                if (!playing.add(id)) return
+                try {
+                    val widget = stores.widget(id)?.widget.orEmpty()
+                    stores.updateWidget(id) { it.copy(game = Games.press(it.widget, it.game, action.arg, choices(it))) }
+                    if (Games.animates(widget, action.arg)) engine.updater.reveal(id)
+                } finally {
+                    playing.remove(id)
+                }
+            }
+
             Kind.VOLUME -> {
                 val audio = context.getSystemService(AudioManager::class.java)
-                val direction = if (action.arg.startsWith("-")) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE
-                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, 0)
+                // "1", "-1", "alarm:1" to step, or "media=40" for a level in percent.
+                val stream = DeviceSource.STREAMS[action.arg.takeWhile { it.isLetter() }] ?: AudioManager.STREAM_MUSIC
+                val value = action.arg.dropWhile { it.isLetter() || it == ':' || it == '=' }.toIntOrNull() ?: return
+                try {
+                    if ('=' in action.arg) {
+                        audio.setStreamVolume(stream, (audio.getStreamMaxVolume(stream) * value + 50) / 100, 0)
+                    } else {
+                        audio.adjustStreamVolume(stream, if (value < 0) AudioManager.ADJUST_LOWER else AudioManager.ADJUST_RAISE, 0)
+                    }
+                } catch (_: SecurityException) {
+                    // Turning the ringer to silent is Do Not Disturb's business, so it stays at its lowest.
+                }
                 engine.updater.updateAll(setOf(Source.VOLUME))
+                return
+            }
+
+            Kind.RINGER -> {
+                val audio = context.getSystemService(AudioManager::class.java)
+                try {
+                    audio.ringerMode = if (action.arg == "vibrate") AudioManager.RINGER_MODE_VIBRATE else AudioManager.RINGER_MODE_NORMAL
+                } catch (_: SecurityException) {
+                    // Do Not Disturb is on and in charge of sound.
+                }
+                engine.updater.updateAll(setOf(Source.VOLUME))
+                return
+            }
+
+            Kind.SEEK -> {
+                val song = engine.loader.music.read()
+                val position = song?.position
+                if (position != null) {
+                    val target = (position + (action.arg.toLongOrNull() ?: 0) * 1000).coerceIn(0, song.duration ?: Long.MAX_VALUE)
+                    engine.loader.music.controller()?.transportControls?.seekTo(target)
+                }
+                delay(500)
+                engine.updater.updateAll(setOf(Source.MUSIC))
                 return
             }
 
@@ -126,6 +180,14 @@ class ActionReceiver : BroadcastReceiver() {
             else -> return
         }
         engine.updater.update(id)
+    }
+
+    /** How many things the game picks from. */
+    private fun choices(config: WidgetConfig) = when (config.widget) {
+        "eight-ball" -> GameWords.ANSWERS.size
+        "fortune-cookie" -> GameWords.FORTUNES.size
+        "truth-dare" -> GameWords.TRUTHS.size
+        else -> config.names.size
     }
 
     private fun music(context: Context, engine: Engine, command: String) {
@@ -149,6 +211,8 @@ class ActionReceiver : BroadcastReceiver() {
     }
 }
 
+private val playing: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
 /** The launcher has placed a widget chosen in the app. */
 class PinReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -164,6 +228,8 @@ class SystemReceiver : BroadcastReceiver() {
         val sources = when (intent.action) {
             AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED -> setOf(Source.ALARM)
 
+            ENDED -> setOf(Source.ENTRY)
+
             MIDNIGHT, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_LOCALE_CHANGED,
             -> null
@@ -175,5 +241,6 @@ class SystemReceiver : BroadcastReceiver() {
 
     companion object {
         const val MIDNIGHT = "com.widgetzy.MIDNIGHT"
+        const val ENDED = "com.widgetzy.ENDED"
     }
 }

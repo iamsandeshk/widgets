@@ -20,11 +20,11 @@ enum class Template {
 
 /** Where a widget's data comes from. Each source knows what it needs before it can answer. */
 @Serializable
-enum class Source { TIME, ALARM, WEATHER, SKY, MUSIC, VOLUME, BATTERY, DEVICE, CALENDAR, PHOTOS, APPS, SENSOR, ENTRY, NONE }
+enum class Source { TIME, ALARM, WEATHER, SKY, MUSIC, VOLUME, BATTERY, DEVICE, CALENDAR, PHOTOS, APPS, SENSOR, ENTRY, GAME, NONE }
 
 /** What the user can fill in on a widget's setup screen. */
 @Serializable
-enum class Field { PLACE, ZONES, PHOTOS, APPS, TITLE, TEXT, DATE, TIMES, TASKS }
+enum class Field { PLACE, ZONES, PHOTOS, APPS, TITLE, TEXT, DATE, TIMES, TASKS, NAMES, CONTACTS, LINKS, PLACES, GOAL }
 
 @Serializable
 data class WidgetDef(
@@ -41,6 +41,8 @@ data class WidgetDef(
     val minSdk: Int = 26,
     /** Draws at real size instead of scaling, so resizing reveals more. */
     val responsive: Boolean = false,
+    /** How many apps, cities, names, contacts or links fit; 0 for the usual number. */
+    val limit: Int = 0,
 )
 
 class Catalog(val widgets: List<WidgetDef>) {
@@ -79,7 +81,14 @@ data class Place(val name: String, val lat: Double, val lon: Double)
 data class Task(val id: Long, val text: String, val done: Boolean = false)
 
 @Serializable
-data class Reading(val time: Long, val heading: Float? = null, val pitch: Float? = null, val roll: Float? = null)
+data class Reading(val time: Long, val heading: Float? = null, val pitch: Float? = null, val roll: Float? = null, val light: Float? = null, val pressure: Float? = null, val magnet: Float? = null)
+
+@Serializable
+data class Contact(val name: String, val number: String)
+
+/** A web address or a street address, with the name to show for it. */
+@Serializable
+data class Link(val title: String, val target: String)
 
 /** Everything one placed widget remembers. */
 @Serializable
@@ -106,4 +115,13 @@ data class WidgetConfig(
     val startedAt: Long? = null,
     val elapsed: Long = 0,
     val reading: Reading? = null,
+    val names: List<String> = emptyList(),
+    val game: Game = Game(),
+    val contacts: List<Contact> = emptyList(),
+    val links: List<Link> = emptyList(),
+    val goal: Int = 0,
+    /** The day [count] last changed, for counters that start again. */
+    val counted: Long = 0,
+    /** Named numbers for tools that need more than one. */
+    val numbers: Map<String, Long> = emptyMap(),
 )

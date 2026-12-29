@@ -112,6 +112,20 @@ class PhoneSources(private val context: Context) {
             charging = charging,
             celsius = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f,
             fullInMinutes = if (left > 0) (left / 60_000).toInt() else null,
+            volts = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0).let { if (it > 1000) it / 1000f else it.toFloat() },
+            // Phones disagree about the sign and some report milliamps, so both are put right here.
+            current = context.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW)
+                .takeIf { it != Int.MIN_VALUE && it != 0 }?.let { kotlin.math.abs(it).let { size -> if (size > 12_000) size / 1000 else size } * if (charging) 1 else -1 },
+            health = when (intent.getIntExtra(BatteryManager.EXTRA_HEALTH, 0)) {
+                BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
+                BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Too hot"
+                BatteryManager.BATTERY_HEALTH_COLD -> "Too cold"
+                BatteryManager.BATTERY_HEALTH_DEAD -> "Worn out"
+                BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
+                else -> "Unknown"
+            },
+            cycles = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) intent.getIntExtra(BatteryManager.EXTRA_CYCLE_COUNT, 0).takeIf { it > 0 } else null,
+            kind = intent.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY).orEmpty(),
         )
     }
 
@@ -131,12 +145,15 @@ class PhoneSources(private val context: Context) {
 
     fun canReadCalendar() = granted(Manifest.permission.READ_CALENDAR)
 
-    /** Events from the start of today through the coming week. */
-    fun events(now: ZonedDateTime): List<Event> {
-        val from = now.toLocalDate().atStartOfDay(now.zone)
+    /** Events of the whole six weeks shown around this month. */
+    fun month(now: ZonedDateTime) = events(now, now.toLocalDate().withDayOfMonth(1).minusDays(7), 49)
+
+    /** Events in [days] days, usually from the start of today through the coming week. */
+    fun events(now: ZonedDateTime, start: LocalDate = now.toLocalDate(), days: Long = 8): List<Event> {
+        val from = start.atStartOfDay(now.zone)
         val uri = Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from.toInstant().toEpochMilli())
-            ContentUris.appendId(it, from.plusDays(8).toInstant().toEpochMilli())
+            ContentUris.appendId(it, from.plusDays(days).toInstant().toEpochMilli())
         }.build()
         val columns = arrayOf(
             Instances.EVENT_ID, Instances.TITLE, Instances.BEGIN, Instances.END, Instances.ALL_DAY, Instances.DISPLAY_COLOR,

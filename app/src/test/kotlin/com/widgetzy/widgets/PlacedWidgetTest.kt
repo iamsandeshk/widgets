@@ -109,6 +109,21 @@ class PlacedWidgetTest {
     }
 
     @Test
+    fun `a tap plays, saves the result and ends on it`() = runBlocking {
+        val id = place(SmallWidget::class.java)
+        engine.stores.setWidget(id, WidgetConfig("coin-toss"))
+        engine.updater.update(id)
+        assertTrue(spoken(id).any { "Toss the coin" in it })
+        tap(id, Kind.PLAY)
+        val side = engine.stores.widget(id)?.game?.values?.single()
+        assertTrue(spoken(id).toString(), spoken(id).any { (if (side == 0) "Heads" else "Tails") in it })
+
+        engine.stores.setWidget(id, WidgetConfig("eight-ball"))
+        tap(id, Kind.PLAY)
+        assertEquals(1, engine.stores.widget(id)?.game?.values?.size)
+    }
+
+    @Test
     fun `a widget added from the app gets the settings chosen there`() = runBlocking {
         val chosen = WidgetConfig("counter", title = "Pages")
         engine.stores.state.updateData { it.copy(pending = PendingPin(chosen, System.currentTimeMillis())) }

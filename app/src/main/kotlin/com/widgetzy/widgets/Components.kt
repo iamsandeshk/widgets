@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.widgetzy.ui.Icon
@@ -73,6 +74,7 @@ fun Input(
     icon: ImageVector? = null,
     lines: Int = 1,
     action: ImeAction = ImeAction.Done,
+    number: Boolean = false,
     onAction: (() -> Unit)? = null,
 ) {
     BasicTextField(
@@ -83,7 +85,7 @@ fun Input(
         singleLine = lines == 1,
         maxLines = lines,
         cursorBrush = SolidColor(Palette.Accent),
-        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = action),
+        keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, keyboardType = if (number) KeyboardType.Number else KeyboardType.Text, imeAction = action),
         keyboardActions = if (onAction == null) KeyboardActions.Default else KeyboardActions(onAny = { onAction() }),
         decorationBox = { field ->
             Row(

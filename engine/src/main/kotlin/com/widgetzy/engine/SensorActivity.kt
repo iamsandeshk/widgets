@@ -30,13 +30,19 @@ class SensorActivity : Activity(), SensorEventListener {
     private val up = FloatArray(3)
     private var tilts = 0
 
+    /** The latest value of the sensors that give one number. */
+    private val single = HashMap<Int, Float>()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val id = intent.getIntExtra(WidgetUpdater.EXTRA_ID, 0)
         scope.launch {
             val direction = manager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) ?: manager.getDefaultSensor(Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR)
             val gravity = manager.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-            listOfNotNull(direction, gravity).forEach { manager.registerListener(this@SensorActivity, it, SensorManager.SENSOR_DELAY_GAME) }
+            val light = manager.getDefaultSensor(Sensor.TYPE_LIGHT)
+            val air = manager.getDefaultSensor(Sensor.TYPE_PRESSURE)
+            val magnet = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+            listOfNotNull(direction, gravity, light, air, magnet).forEach { manager.registerListener(this@SensorActivity, it, SensorManager.SENSOR_DELAY_GAME) }
             // The first values are often left over from the last use, so they only settle the sensors.
             delay(350)
             east = 0.0
@@ -57,10 +63,19 @@ class SensorActivity : Activity(), SensorEventListener {
             heading = heading,
             pitch = if (tilts > 0) degrees(up[1], hypot(up[0], up[2])) else null,
             roll = if (tilts > 0) degrees(up[0], hypot(up[1], up[2])) else null,
+            light = single[Sensor.TYPE_LIGHT],
+            pressure = single[Sensor.TYPE_PRESSURE],
+            magnet = single[Sensor.TYPE_MAGNETIC_FIELD],
         )
         val engine = Engine.of(this)
         val config = engine.stores.updateWidget(id) { it.copy(reading = reading) }
-        val missing = if (config?.widget == "compass") heading == null else tilts == 0
+        val missing = when (config?.widget) {
+            "compass", "compass-strip" -> heading == null
+            "light-meter" -> reading.light == null
+            "barometer" -> reading.pressure == null
+            "magnet" -> reading.magnet == null
+            else -> tilts == 0
+        }
         if (missing) Toast.makeText(this, "This phone doesn't have that sensor", Toast.LENGTH_SHORT).show()
         engine.updater.update(id)
     }
@@ -71,6 +86,10 @@ class SensorActivity : Activity(), SensorEventListener {
         if (event.sensor.type == Sensor.TYPE_GRAVITY || event.sensor.type == Sensor.TYPE_ACCELEROMETER) {
             for (i in 0..2) up[i] += event.values[i]
             tilts++
+        } else if (event.sensor.type == Sensor.TYPE_LIGHT || event.sensor.type == Sensor.TYPE_PRESSURE) {
+            single[event.sensor.type] = event.values[0]
+        } else if (event.sensor.type == Sensor.TYPE_MAGNETIC_FIELD) {
+            single[event.sensor.type] = hypot(hypot(event.values[0], event.values[1]), event.values[2])
         } else {
             val matrix = FloatArray(9)
             SensorManager.getRotationMatrixFromVector(matrix, event.values)

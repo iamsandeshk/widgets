@@ -7,6 +7,9 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
@@ -24,14 +27,34 @@ enum class Align { LEFT, CENTER, RIGHT }
  * Fonts for text that ticks by itself. Launchers refuse an app's own fonts in live text, so these
  * are families every Android phone has.
  */
-enum class LiveFont(val family: String, val style: Int, val clock: Int) {
+enum class LiveFont(
+    val family: String, val style: Int, val clock: Int,
+    /** The same font in a view that can be cut, shifted and layered; see [Part.Clock.cut]. */
+    val loose: Int = 0, val stretch: Float = 1f, val spacing: Float = 0f,
+) {
     THIN("sans-serif-thin", Typeface.NORMAL, R.layout.live_clock_thin),
-    LIGHT("sans-serif-light", Typeface.NORMAL, R.layout.live_clock_light),
+    LIGHT("sans-serif-light", Typeface.NORMAL, R.layout.live_clock_light, R.layout.cut_clock_light),
     MEDIUM("sans-serif-medium", Typeface.NORMAL, R.layout.live_clock_medium),
     BOLD("sans-serif", Typeface.BOLD, R.layout.live_clock_bold),
-    BLACK("sans-serif-black", Typeface.NORMAL, R.layout.live_clock_black),
-    CONDENSED("sans-serif-condensed", Typeface.BOLD, R.layout.live_clock_condensed),
+    BLACK("sans-serif-black", Typeface.NORMAL, R.layout.live_clock_black, R.layout.cut_clock_black),
+    CONDENSED("sans-serif-condensed", Typeface.BOLD, R.layout.live_clock_condensed, R.layout.cut_clock_condensed),
+    MONO("monospace", Typeface.NORMAL, R.layout.live_clock_mono, R.layout.cut_clock_mono),
     SERIF("serif", Typeface.NORMAL, R.layout.live_clock_serif),
+    TALL("sans-serif-black", Typeface.NORMAL, 0, R.layout.cut_clock_tall, stretch = 0.42f),
+    BROAD("sans-serif-black", Typeface.NORMAL, 0, R.layout.cut_clock_broad, stretch = 1.4f),
+    TITLE("sans-serif-light", Typeface.NORMAL, 0, R.layout.cut_clock_title, spacing = 0.22f),
+    ITALIC("serif", Typeface.BOLD_ITALIC, 0, R.layout.cut_clock_italic),
+    SCRIPT("cursive", Typeface.BOLD, 0, R.layout.cut_clock_script),
+    HAND("casual", Typeface.NORMAL, 0, R.layout.cut_clock_hand),
+    TYPED("serif-monospace", Typeface.NORMAL, 0, R.layout.cut_clock_typed),
+    MIRROR("sans-serif-black", Typeface.NORMAL, 0, R.layout.cut_clock_mirror),
+    TILTED("sans-serif-black", Typeface.NORMAL, 0, R.layout.cut_clock_tilted),
+    ;
+
+    val flipped get() = this == MIRROR
+
+    /** Degrees, clockwise. Fixed in the layout file, since a launcher can't be asked to turn a view. */
+    val turn get() = if (this == TILTED) -9f else 0f
 }
 
 /** Things laid over the drawing: text that ticks, clock hands and places to tap. */
@@ -41,6 +64,8 @@ sealed interface Part {
     class Clock(
         override val box: RectF, val format24: String, val format12: String, val size: Float, val color: Int,
         val font: LiveFont, val align: Align, val zone: String?,
+        /** Only what falls inside this box shows. The text is then centred on [box] whatever its size. */
+        val cut: RectF? = null,
     ) : Part
 
     /** [base] is on the elapsedRealtime clock. */
@@ -48,7 +73,7 @@ sealed interface Part {
         override val box: RectF, val base: Long, val running: Boolean, val down: Boolean, val size: Float, val color: Int, val align: Align,
     ) : Part
 
-    class Hands(override val box: RectF, val hour: Bitmap, val minute: Bitmap, val second: Bitmap?) : Part
+    class Hands(override val box: RectF, val hour: Bitmap, val minute: Bitmap, val second: Bitmap?, val zone: String?) : Part
 
     class Overlay(override val box: RectF, val image: Bitmap) : Part
 
@@ -59,7 +84,7 @@ sealed interface Part {
  * The canvas a layout draws on. Sizes are design units: a 2×2 widget is at least 160 × 160 however
  * large it really is, so a layout never has to think about pixels.
  */
-class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, private val assets: Assets, private val pixels: Float) {
+class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, private val assets: Assets, private val pixels: Float, private val corner: Float = 0f) {
     val parts = mutableListOf<Part>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val type = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -178,6 +203,14 @@ class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, priv
         reset()
         flags = Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
         this.color = color
+        if (color == CARD) {
+            this.color = -1
+            shader = LinearGradient(0f, 0f, 0f, h, look.top, look.bottom, Shader.TileMode.CLAMP)
+        }
+        if (color == HOLE) {
+            this.color = -1
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.CLEAR)
+        }
     }
 
     private fun line(color: Int, width: Float, round: Boolean = true) = fill(color).apply {
@@ -267,6 +300,13 @@ class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, priv
         canvas.drawRect(x, y, x + width, y + height, pen)
     }
 
+    /** A soft round light. */
+    fun glow(x: Float, y: Float, radius: Float, color: Int) {
+        val pen = fill(-1)
+        pen.shader = RadialGradient(x, y, radius, color, color and 0xFFFFFF, Shader.TileMode.CLAMP)
+        canvas.drawCircle(x, y, radius, pen)
+    }
+
     /** Draws an icon from the 24-unit set, centred on x, y. */
     fun icon(name: String, x: Float, y: Float, size: Float, color: Int = look.text, filled: Boolean = false, stroke: Float = 2f) {
         canvas.save()
@@ -307,12 +347,52 @@ class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, priv
     }
 
     /** Hands turning about the centre of a square box. Each is drawn upright on a strip as tall as the box. */
-    fun hands(x: Float, y: Float, side: Float, hour: Bitmap, minute: Bitmap, second: Bitmap? = null) {
-        parts += Part.Hands(RectF(x, y, x + side, y + side), hour, minute, second)
+    fun hands(x: Float, y: Float, side: Float, hour: Bitmap, minute: Bitmap, second: Bitmap? = null, zone: String? = null) {
+        parts += Part.Hands(RectF(x, y, x + side, y + side), hour, minute, second, zone)
     }
 
     fun overlay(x: Float, y: Float, width: Float, height: Float, draw: Frame.() -> Unit) {
         parts += Part.Overlay(RectF(x, y, x + width, y + height), sprite(width, height, draw))
+    }
+
+    /**
+     * A drawing over live text, in the card's own coordinates. Painting it with [CARD] hides the
+     * text below, and [HOLE] opens it again, which is how live digits get cracked or dotted.
+     */
+    fun cover(x: Float = 0f, y: Float = 0f, width: Float = w, height: Float = h, draw: Frame.() -> Unit) {
+        val left = max(0f, x)
+        val top = max(0f, y)
+        val right = min(w, x + width)
+        val bottom = min(h, y + height)
+        parts += Part.Overlay(
+            RectF(left, top, right, bottom),
+            sprite(right - left, bottom - top) {
+                canvas.translate(-left, -top)
+                canvas.clipPath(Path().apply { addRoundRect(0f, 0f, this@Frame.w, this@Frame.h, this@Frame.corner, this@Frame.corner, Path.Direction.CW) })
+                Frame(canvas, this@Frame.w, this@Frame.h, look, assets, pixels).draw()
+            },
+        )
+    }
+
+    /** One layer of a styled clock, centred on a point and cut to a box. */
+    fun layer(x: Float, y: Float, size: Float, font: LiveFont, color: Int, cut: RectF = RectF(0f, 0f, w, h), format24: String = "HH:mm", format12: String = "h:mm") {
+        val shown = RectF(max(0f, cut.left), max(0f, cut.top), min(w, cut.right), min(h, cut.bottom))
+        if (shown.isEmpty) return
+        parts += Part.Clock(RectF(x - w, y - size, x + w, y + size), format24, format12, size, color, font, Align.CENTER, null, shown)
+    }
+
+    /** The size at which the widest time in a live font fits [width], and its digits fit [height]. */
+    fun fitTime(font: LiveFont, width: Float, height: Float, widest: String = "00:00"): Float =
+        min(100 * width / timeWidth(font, 100f, widest), height / 0.72f)
+
+    fun timeWidth(font: LiveFont, size: Float, text: String = "00:00"): Float {
+        val pen = Paint().apply {
+            typeface = Typeface.create(font.family, font.style)
+            textSize = size
+            textScaleX = font.stretch
+            letterSpacing = font.spacing
+        }
+        return pen.measureText(text)
     }
 
     /** A separate transparent drawing for things that move by themselves. */
@@ -333,5 +413,11 @@ class Frame(val canvas: Canvas, val w: Float, val h: Float, val look: Look, priv
     companion object {
         /** Height of capitals and digits in Inter, relative to text size. */
         const val CAPS = 0.727f
+
+        /** Stands for the card's own background, whatever the theme. */
+        const val CARD = 0x01020301
+
+        /** Clears what was drawn, for use inside [cover]. */
+        const val HOLE = 0x01020302
     }
 }

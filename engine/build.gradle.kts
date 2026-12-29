@@ -21,6 +21,7 @@ dependencies {
     api(project(":data"))
     implementation(libs.core.ktx)
     implementation(libs.work.runtime)
+    implementation(libs.zxing)
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
 }

@@ -152,7 +152,7 @@ internal val PICTURES: Map<String, Layout> = mapOf(
 )
 
 /** The app's own icon, or its first letter faded when it isn't installed. */
-private fun Frame.app(app: AppEntry, x: Float, y: Float, size: Float, label: Boolean) {
+internal fun Frame.app(app: AppEntry, x: Float, y: Float, size: Float, label: Boolean) {
     val icon = app.icon
     if (icon != null) {
         image(icon, x - size / 2, y - size / 2, size, size, size * 0.24f)
@@ -273,7 +273,7 @@ internal val TOOLS: Map<String, Layout> = mapOf(
         val step = w / 4
         items.forEachIndexed { i, (icon, arg, label) ->
             val x = step * (i + 0.5f)
-            icon(icon, x, cy - 9, 24f, if (i == 0) look.accent else look.text)
+            icon(icon, x, cy - 9, 24f, look.accent)
             text(label, x, h - 14, 12f, look.muted, align = Align.CENTER)
             if (i > 0) stroke(step * i, 20f, step * i, h - 20, look.track, 1.5f)
             tap(step * i, 0f, step, h, Action(Kind.SETTINGS, arg), "$label settings")

@@ -21,19 +21,21 @@ class DataLoader(private val context: Context, private val stores: Stores, liste
     val music = MusicSource(context, listener)
     val phone = PhoneSources(context)
     val photos = PhotoStore(context)
+    val device = DeviceSource(context)
 
-    suspend fun load(def: WidgetDef, config: WidgetConfig): DataState {
+    suspend fun load(def: WidgetDef, config: WidgetConfig, motion: Float? = null): DataState {
         missing(def, config)?.let { return NeedsSetup(it) }
         val now = ZonedDateTime.now()
         val is24 = DateFormat.is24HourFormat(context)
         val state = stores.state.data.first()
         val place = config.place ?: state.place
-        fun simple() = Ready(WidgetData(now, config, is24))
+        fun simple() = Ready(WidgetData(now, config, is24, motion = motion))
         return when (def.source) {
-            Source.TIME, Source.NONE, Source.ENTRY, Source.SENSOR -> simple()
+            Source.TIME, Source.NONE, Source.ENTRY, Source.SENSOR, Source.GAME -> simple()
 
             Source.ALARM -> phone.nextAlarm(now)?.let { Ready(WidgetData(now, config, is24, nextAlarm = it)) }
-                ?: Unavailable("No alarm set. Tap to add one", Action(Kind.SET_ALARM), "alarm-clock-plus")
+                // A clock is still worth showing without an alarm beside it.
+                ?: if (def.category == "Clocks") simple() else Unavailable("No alarm set. Tap to add one", Action(Kind.SET_ALARM), "alarm-clock-plus")
 
             Source.WEATHER -> {
                 if (place == null) return NeedsSetup("Choose a place")
@@ -59,19 +61,19 @@ class DataLoader(private val context: Context, private val stores: Stores, liste
                     ?: Unavailable("Nothing is playing", Action(Kind.PLAYER), "music")
             }
 
-            Source.VOLUME -> Ready(WidgetData(now, config, is24, volume = phone.volume()))
+            Source.VOLUME -> Ready(WidgetData(now, config, is24, volume = phone.volume(), sound = device.sound()))
 
             Source.BATTERY -> {
                 val battery = phone.battery() ?: return Unavailable("Battery level isn't available", Action(Kind.REFRESH), "battery")
                 Ready(WidgetData(now, config, is24, battery = battery, batteryLog = stores.cache.data.first().battery))
             }
 
-            Source.DEVICE -> Ready(WidgetData(now, config, is24, storage = phone.storage(), memory = phone.memory()))
+            Source.DEVICE -> Ready(WidgetData(now, config, is24, storage = phone.storage(), memory = phone.memory(), device = device.read(), battery = phone.battery()))
 
             Source.CALENDAR -> if (!phone.canReadCalendar()) {
                 NeedsPermission(Access.CALENDAR, "Allow calendar access")
             } else {
-                Ready(WidgetData(now, config, is24, events = phone.events(now)))
+                Ready(WidgetData(now, config, is24, events = phone.events(now), month = if (def.id in MONTHS) phone.month(now) else emptyList()))
             }
 
             Source.PHOTOS -> {
@@ -94,14 +96,22 @@ class DataLoader(private val context: Context, private val stores: Stores, liste
         Field.PHOTOS in def.fields && config.photos.isEmpty() -> "Choose photos"
         Field.ZONES in def.fields && config.zones.size < 2 -> "Choose two cities"
         Field.APPS in def.fields && config.apps.isEmpty() -> "Choose your apps"
+        Field.CONTACTS in def.fields && config.contacts.isEmpty() -> "Choose a contact"
+        Field.LINKS in def.fields && config.links.isEmpty() -> "Add a web address"
+        Field.PLACES in def.fields && config.links.isEmpty() -> "Add an address"
+        Field.GOAL in def.fields && config.goal <= 0 -> "Set a goal"
         Field.DATE in def.fields && config.date == null -> "Choose a date"
-        Field.TEXT in def.fields && config.text.isBlank() -> "Write your note"
+        Field.TEXT in def.fields && config.text.isBlank() -> if (def.id.startsWith("qr")) "Write what the code holds" else "Write your note"
         Field.TASKS in def.fields && config.tasks.isEmpty() -> "Add your first task"
+        Field.NAMES in def.fields && config.names.size < 2 -> "Add at least two names"
         else -> null
     }
 
     companion object {
-        val SINGLE_PHOTO = setOf("photo-frame", "photo-polaroid", "photo-clock")
+        val SINGLE_PHOTO = setOf("photo-frame", "photo-polaroid", "photo-clock", "photo-circle", "photo-wide", "photo-date", "photo-arch", "photo-panorama")
+
+        /** Widgets that show events beyond the coming week. */
+        val MONTHS = setOf("month-mini", "month-agenda", "week-strip", "week-columns", "month-two")
 
         val GOOGLE_APPS = linkedMapOf(
             "com.google.android.gm" to "Gmail",

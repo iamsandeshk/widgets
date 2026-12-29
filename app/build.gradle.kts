@@ -55,6 +55,7 @@ android {
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.maxHeapSize = "2g"
             it.maxParallelForks = 2
+            it.systemProperty("category", providers.gradleProperty("category").getOrElse(""))
         }
     }
 }

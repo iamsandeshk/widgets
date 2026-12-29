@@ -24,7 +24,10 @@ import com.widgetzy.engine.layouts.LAYOUTS
 import com.widgetzy.engine.layouts.sentenceCase
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A finished drawing and the live parts that go on top. */
@@ -54,7 +57,7 @@ class WidgetRenderer(private val context: Context) {
         canvas.clipPath(Path().apply { addRoundRect(RectF(0f, 0f, art.width.toFloat(), art.height.toFloat()), radius, radius, Path.Direction.CW) })
         canvas.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, 0f, art.height.toFloat(), look.top, look.bottom, Shader.TileMode.CLAMP) })
         canvas.scale(pixels * scale, pixels * scale)
-        val frame = Frame(canvas, size.width / scale, size.height / scale, look, assets, pixels * scale)
+        val frame = Frame(canvas, size.width / scale, size.height / scale, look, assets, pixels * scale, corner / scale)
         when (state) {
             is DataState.Ready -> requireNotNull(LAYOUTS[def.id]) { "No layout for ${def.id}" }(frame, state.data)
             is DataState.NeedsSetup -> frame.message(def, "settings", state.message, Action(Action.Kind.CONFIGURE))
@@ -113,7 +116,16 @@ class WidgetRenderer(private val context: Context) {
                         if (is24Hour) part.format24 else part.format12,
                         java.util.GregorianCalendar.from(zoned),
                     ).toString()
+                    canvas.save()
+                    part.cut?.let { canvas.clipRect(it) }
+                    canvas.rotate(part.font.turn, box.centerX(), box.centerY())
+                    if (part.font.flipped) canvas.scale(1f, -1f, box.centerX(), box.centerY())
+                    pen.textScaleX = part.font.stretch
+                    pen.letterSpacing = part.font.spacing
                     pen.drawText(canvas, text, box, part.size, part.color, Typeface.create(part.font.family, part.font.style), part.align)
+                    pen.textScaleX = 1f
+                    pen.letterSpacing = 0f
+                    canvas.restore()
                 }
 
                 is Part.Counter -> {
@@ -123,7 +135,7 @@ class WidgetRenderer(private val context: Context) {
                 }
 
                 is Part.Hands -> {
-                    val seconds = now.toLocalTime().toSecondOfDay()
+                    val seconds = (part.zone?.let { now.withZoneSameInstant(ZoneId.of(it)) } ?: now).toLocalTime().toSecondOfDay()
                     hand(canvas, pen, part.hour, box, seconds / 120f)
                     hand(canvas, pen, part.minute, box, seconds / 10f)
                     part.second?.let { hand(canvas, pen, it, box, seconds * 6f) }
@@ -169,7 +181,7 @@ class WidgetRenderer(private val context: Context) {
         val unit = rendered.unit
         for (part in rendered.parts) {
             val child = when (part) {
-                is Part.Clock -> clock(part, unit)
+                is Part.Clock -> if (part.cut == null) clock(part, unit) else layer(part, part.cut, unit)
                 is Part.Counter -> counter(part, unit)
                 is Part.Hands -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) hands(part, rendered) else continue
                 is Part.Overlay -> RemoteViews(context.packageName, R.layout.live_overlay).apply { setImageViewBitmap(R.id.live, part.image) }
@@ -178,7 +190,7 @@ class WidgetRenderer(private val context: Context) {
                     setContentDescription(R.id.live, part.label)
                 }
             }
-            place(child, part.box, rendered)
+            place(child, (part as? Part.Clock)?.cut ?: part.box, rendered)
             views.addView(R.id.parts, child)
         }
         return views
@@ -198,6 +210,24 @@ class WidgetRenderer(private val context: Context) {
         setCharSequence(R.id.live, "setFormat12Hour", part.format12)
         if (part.zone != null) setString(R.id.live, "setTimeZone", part.zone)
         text(part.size * unit, part.color, part.align)
+    }
+
+    /**
+     * The layout holds a text view far larger than any widget, centred on the padded box, which
+     * hides whatever falls outside. Padding on one side of the text moves it off that centre.
+     */
+    private fun layer(part: Part.Clock, cut: RectF, unit: Float) = RemoteViews(context.packageName, part.font.loose).apply {
+        setCharSequence(R.id.live, "setFormat24Hour", part.format24)
+        setCharSequence(R.id.live, "setFormat12Hour", part.format12)
+        setTextViewTextSize(R.id.live, TypedValue.COMPLEX_UNIT_PX, part.size * unit)
+        setTextColor(R.id.live, part.color)
+        // The view is turned and flipped about its middle, so the shift is undone the same way.
+        val turn = Math.toRadians(-part.font.turn.toDouble())
+        val right = (part.box.centerX() - cut.centerX()) * unit * 2
+        val down = (part.box.centerY() - cut.centerY()) * unit * 2
+        val x = (right * cos(turn) - down * sin(turn)).roundToInt()
+        val y = (right * sin(turn) + down * cos(turn)).roundToInt() * if (part.font.flipped) -1 else 1
+        setViewPadding(R.id.live, maxOf(x, 0), maxOf(y, 0), maxOf(-x, 0), maxOf(-y, 0))
     }
 
     private fun counter(part: Part.Counter, unit: Float) = RemoteViews(context.packageName, R.layout.live_counter).apply {
@@ -228,6 +258,7 @@ class WidgetRenderer(private val context: Context) {
         setIcon(R.id.live, "setHourHand", icon(part.hour))
         setIcon(R.id.live, "setMinuteHand", icon(part.minute))
         setIcon(R.id.live, "setSecondHand", part.second?.let(::icon))
+        if (part.zone != null) setString(R.id.live, "setTimeZone", part.zone)
     }
 
     companion object {

@@ -12,21 +12,21 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val WidgetData.forecast: Weather get() = weather!!
+internal val WidgetData.forecast: Weather get() = weather!!
 
-private fun Weather.deg(celsius: Float) = "${degrees(celsius)}°".replace('-', '−')
+internal fun Weather.deg(celsius: Float) = "${degrees(celsius)}°".replace('-', '−')
 
-private fun Weather.wind(step: Step) = if (fahrenheit) (step.wind * 2.237f).roundToInt() to "mph" else (step.wind * 3.6f).roundToInt() to "km/h"
+internal fun Weather.wind(step: Step) = if (fahrenheit) (step.wind * 2.237f).roundToInt() to "mph" else (step.wind * 3.6f).roundToInt() to "km/h"
 
-private fun compass(degrees: Float) = listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[(degrees / 45).roundToInt() % 8]
+internal fun compass(degrees: Float) = listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")[(degrees / 45).roundToInt() % 8]
 
-private fun Frame.refresh() = tapAll(Action(Kind.REFRESH), "Refresh the forecast")
+internal fun Frame.refresh() = tapAll(Action(Kind.REFRESH), "Refresh the forecast")
 
-private fun Frame.place(weather: Weather, x: Float, y: Float, align: Align = Align.LEFT, max: Float = w / 2) =
+internal fun Frame.place(weather: Weather, x: Float, y: Float, align: Align = Align.LEFT, max: Float = w / 2) =
     text(weather.place.name.substringBefore(','), x, y, 14f, look.muted, 600, align, max)
 
 /** One entry per hour, reading six-hour steps as steady, for up to [count] hours. */
-private fun Weather.hourly(count: Int): List<Step> = steps.flatMap { step -> List(step.hours) { step.copy(time = step.time + it * 3600L) } }
+internal fun Weather.hourly(count: Int): List<Step> = steps.flatMap { step -> List(step.hours) { step.copy(time = step.time + it * 3600L) } }
     .filter { it.time + 3600 > now.time }.take(count)
 
 internal val WEATHER: Map<String, Layout> = mapOf(
@@ -63,7 +63,7 @@ internal val WEATHER: Map<String, Layout> = mapOf(
             val x = M + i * step + 3
             box(x, -10f, step - 6, 18f, look.track, 6f)
             if (hour.rain >= WET) box(x, -10f, step - 6, 22 + 70 * hour.rain / most, look.accent, 6f)
-            if (i % 3 == 0) text(weather.at(hour).say("H"), x + (step - 6) / 2, 113f, 12f, look.muted, 500, Align.CENTER)
+            if (i % 3 == 0) text(weather.at(hour).say(if (data.is24Hour) "H" else "ha").lowercase(), x + (step - 6) / 2, 113f, 12f, look.muted, 500, Align.CENTER)
         }
         val total = hours.sumOf { it.rain.toDouble() }
         text(if (total < WET) "No rain" else "%.1f mm".format(total), M, h - 17, 22f, weight = 700)
@@ -88,7 +88,7 @@ internal val WEATHER: Map<String, Layout> = mapOf(
         for (i in 0..24 step 6) {
             val hour = hours.getOrNull(i) ?: continue
             val align = if (i == 0) Align.LEFT else if (i == 24) Align.RIGHT else Align.CENTER
-            text(weather.at(hour).say("H:mm"), points[i].first, h - 12, 12f, look.text, 500, align)
+            text(data.shortClock(weather.at(hour)), points[i].first, h - 12, 12f, look.text, 500, align)
         }
         refresh()
     },
@@ -203,4 +203,4 @@ internal val WEATHER: Map<String, Layout> = mapOf(
 )
 
 /** Millimetres an hour from which it counts as raining. */
-private const val WET = 0.1f
+internal const val WET = 0.1f

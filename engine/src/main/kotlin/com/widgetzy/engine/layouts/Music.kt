@@ -9,12 +9,12 @@ import com.widgetzy.engine.Align
 import com.widgetzy.engine.Frame
 import kotlin.math.min
 
-private fun music(command: String) = Action(Kind.MUSIC, command)
+internal fun music(command: String) = Action(Kind.MUSIC, command)
 
-private val WidgetData.song: Music get() = music!!
+internal val WidgetData.song: Music get() = music!!
 
 /** Album art, or a plain tile with a note when the player offers none. */
-private fun Frame.cover(song: Music, x: Float, y: Float, width: Float, height: Float, radius: Float) {
+internal fun Frame.cover(song: Music, x: Float, y: Float, width: Float, height: Float, radius: Float) {
     if (song.art != null) {
         image(song.art!!, x, y, width, height, radius)
     } else {
@@ -23,20 +23,20 @@ private fun Frame.cover(song: Music, x: Float, y: Float, width: Float, height: F
     }
 }
 
-private fun Frame.toggle(song: Music, x: Float, y: Float, radius: Float, fill: Int = look.accent, color: Int = look.onAccent) =
+internal fun Frame.toggle(song: Music, x: Float, y: Float, radius: Float, fill: Int = look.accent, color: Int = look.onAccent) =
     button(x, y, radius, if (song.playing) "pause" else "play", music("toggle"), if (song.playing) "Pause" else "Play", fill, color, true)
 
-private fun Frame.skip(x: Float, y: Float, radius: Float, forward: Boolean, fill: Int = look.panel, color: Int = look.text) = button(
+internal fun Frame.skip(x: Float, y: Float, radius: Float, forward: Boolean, fill: Int = look.panel, color: Int = look.text) = button(
     x, y, radius, if (forward) "skip-forward" else "skip-back", music(if (forward) "next" else "previous"),
     if (forward) "Next song" else "Previous song", fill, color, true,
 )
 
-private fun Frame.open() = tapAll(Action(Kind.PLAYER), "Open player")
+internal fun Frame.open() = tapAll(Action(Kind.PLAYER), "Open player")
 
-private fun time(milliseconds: Long?): String = milliseconds?.let { "%d:%02d".format(it / 60_000, it / 1000 % 60) } ?: "–:––"
+internal fun time(milliseconds: Long?): String = milliseconds?.let { "%d:%02d".format(it / 60_000, it / 1000 % 60) } ?: "–:––"
 
 /** Counts up from the current position while playing, and stands still when paused. */
-private fun Frame.elapsed(song: Music, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int, align: Align) {
+internal fun Frame.elapsed(song: Music, x: Float, y: Float, width: Float, height: Float, size: Float, color: Int, align: Align) {
     val position = song.position
     if (position == null) {
         middle("–:––", if (align == Align.LEFT) x else x + width / 2, y + height / 2, size, color, align = align)

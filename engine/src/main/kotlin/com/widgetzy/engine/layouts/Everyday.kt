@@ -19,9 +19,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private fun gigabytes(bytes: Long) = bytes / 1_000_000_000.0
+internal fun gigabytes(bytes: Long) = bytes / 1_000_000_000.0
 
-private fun Frame.settings(page: String, label: String) = tapAll(Action(Kind.SETTINGS, page), label)
+internal fun Frame.settings(page: String, label: String) = tapAll(Action(Kind.SETTINGS, page), label)
 
 internal val DEVICE: Map<String, Layout> = mapOf(
     "battery-blocks" to {
@@ -124,9 +124,9 @@ internal val DEVICE: Map<String, Layout> = mapOf(
     },
 )
 
-private fun WidgetData.ahead(): List<Event> = events.filter { it.end > now }
+internal fun WidgetData.ahead(): List<Event> = events.filter { it.end > now }
 
-private fun WidgetData.day(event: Event): String {
+internal fun WidgetData.day(event: Event): String {
     val date = maxOf(event.start.toLocalDate(), now.toLocalDate())
     return when (daysUntil(date.toEpochDay(), now.toLocalDate())) {
         0 -> "Today"
@@ -135,18 +135,18 @@ private fun WidgetData.day(event: Event): String {
     }
 }
 
-private fun WidgetData.hours(event: Event) = if (event.allDay) "All day" else "${clock(event.start)} – ${clock(event.end)}"
+internal fun WidgetData.hours(event: Event) = if (event.allDay) "All day" else "${clock(event.start)} – ${clock(event.end)}"
 
-private fun readable(color: Int, frame: Frame): Int = if (color == 0) frame.look.accent else color or (0xFF shl 24)
+internal fun readable(color: Int, frame: Frame): Int = if (color == 0) frame.look.accent else color or (0xFF shl 24)
 
-private fun Frame.nothing(title: String) {
+internal fun Frame.nothing(title: String) {
     icon("calendar", cx, cy - 16, 30f, look.accent)
     text(title, cx, cy + 24, 17f, align = Align.CENTER, max = w - 24)
     tapAll(Action(Kind.NEW_EVENT), "Add an event")
 }
 
 /** Weeks as rows, starting on the day the phone's region starts its week. */
-private fun YearMonth.offset(): Int {
+internal fun YearMonth.offset(): Int {
     val first = WeekFields.of(Locale.getDefault()).firstDayOfWeek
     return (atDay(1).dayOfWeek.value - first.value + 7) % 7
 }
@@ -302,7 +302,7 @@ internal val CALENDAR: Map<String, Layout> = mapOf(
 )
 
 /** "3 days" to a date ahead, or since one that has passed. */
-private fun WidgetData.countdown(): Pair<Int, String> {
+internal fun WidgetData.countdown(): Pair<Int, String> {
     val days = daysUntil(config.date!!, now.toLocalDate())
     val unit = if (abs(days) == 1) "day" else "days"
     val title = config.title.ifBlank { LocalDate.ofEpochDay(config.date!!).atStartOfDay(now.zone).say("d MMMM") }
@@ -590,4 +590,4 @@ internal val SKY: Map<String, Layout> = mapOf(
 )
 
 /** When a sensor was read, so an old value never passes for a live one. */
-private fun WidgetData.taken(): String = shortClock(java.time.Instant.ofEpochMilli(config.reading!!.time).atZone(now.zone))
+internal fun WidgetData.taken(): String = shortClock(java.time.Instant.ofEpochMilli(config.reading!!.time).atZone(now.zone))

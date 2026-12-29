@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +16,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts.PickMultipleVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +56,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.widgetzy.catalog.Contact
 import com.widgetzy.catalog.Field
+import com.widgetzy.catalog.Game
+import com.widgetzy.catalog.Link
 import com.widgetzy.catalog.Place
 import com.widgetzy.catalog.Source
 import com.widgetzy.catalog.Task
@@ -81,6 +86,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -115,14 +121,21 @@ fun Editor(def: WidgetDef, config: WidgetConfig, app: AppState, onChange: ((Widg
         for (field in def.fields) {
             when (field) {
                 Field.PLACE -> PlaceField(config.place ?: app.place) { place -> onChange { it.copy(place = place) } }
-                Field.ZONES -> ZonesField(config.zones) { zones -> onChange { it.copy(zones = zones) } }
+                Field.ZONES -> ZonesField(config.zones, max(2, def.limit)) { zones -> onChange { it.copy(zones = zones) } }
                 Field.PHOTOS -> PhotosField(config, onChange)
-                Field.APPS -> AppsField(config.apps) { apps -> onChange { it.copy(apps = apps) } }
+                Field.APPS -> AppsField(config.apps, if (def.limit > 0) def.limit else 5) { apps -> onChange { it.copy(apps = apps) } }
                 Field.TITLE -> Card("Name") { Input(config.title, { text -> onChange { it.copy(title = text.take(40)) } }, "Name shown on the widget") }
-                Field.TEXT -> Card("Note") { Input(config.text, { text -> onChange { it.copy(text = text.take(200)) } }, "Write something", lines = 5, action = ImeAction.Default) }
+                Field.TEXT -> Card(if (def.id.startsWith("qr")) "Text or web address" else "Note") { Input(config.text, { text -> onChange { it.copy(text = text.take(200)) } }, "Write something", lines = 5, action = ImeAction.Default) }
                 Field.DATE -> DateField(config.date) { date -> onChange { it.copy(date = date) } }
                 Field.TIMES -> if (def.id == "timer-presets") DurationsField(config.times, onChange) else TimesField(config.times, onChange)
                 Field.TASKS -> TasksField(config.tasks, onChange)
+                Field.NAMES -> NamesField(config.names, if (def.limit > 0) def.limit else 12) { names -> onChange { it.copy(names = names, game = Game()) } }
+                Field.CONTACTS -> ContactsField(config.contacts, max(1, def.limit)) { contacts -> onChange { it.copy(contacts = contacts) } }
+                Field.LINKS -> LinksField(config.links, max(1, def.limit), false) { links -> onChange { it.copy(links = links) } }
+                Field.PLACES -> LinksField(config.links, max(1, def.limit), true) { links -> onChange { it.copy(links = links) } }
+                Field.GOAL -> Card("Goal") {
+                    Input(if (config.goal > 0) "${config.goal}" else "", { text -> onChange { it.copy(goal = text.filter(Char::isDigit).take(7).toIntOrNull() ?: 0) } }, "A number, such as 250", number = true)
+                }
             }
         }
 
@@ -253,18 +266,18 @@ fun PlaceField(place: Place?, onPlace: (Place) -> Unit) {
 }
 
 @Composable
-private fun ZonesField(zones: List<String>, onZones: (List<String>) -> Unit) {
+private fun ZonesField(zones: List<String>, limit: Int, onZones: (List<String>) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val all = remember { ZoneId.getAvailableZoneIds().filter { '/' in it && !it.startsWith("Etc") && !it.startsWith("SystemV") }.sorted() }
     fun name(id: String) = id.substringAfterLast('/').replace('_', ' ')
-    Card("Two cities") {
+    Card(if (limit == 2) "Two cities" else "2 to $limit cities") {
         for (zone in zones) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Label(name(zone), Modifier.weight(1f), Type.Button)
                 GlassIconButton(Lucide.X, "Remove ${name(zone)}", { onZones(zones - zone) })
             }
         }
-        if (zones.size < 2) {
+        if (zones.size < limit) {
             Input(query, { query = it }, "Search for a city or region", icon = Lucide.Search)
             val words = query.trim().lowercase()
             val matches = if (words.length < 2) emptyList() else all.filter { it !in zones && words in it.lowercase().replace('_', ' ') }.take(6)
@@ -318,21 +331,21 @@ private fun PhotosField(config: WidgetConfig, onChange: ((WidgetConfig) -> Widge
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppsField(chosen: List<String>, onApps: (List<String>) -> Unit) {
+private fun AppsField(chosen: List<String>, limit: Int, onApps: (List<String>) -> Unit) {
     val context = LocalContext.current
     val installed by produceState(emptyList<Pair<String, String>>()) {
         value = withContext(Dispatchers.IO) { Engine.of(context).loader.phone.launchable() }
     }
     var query by rememberSaveable { mutableStateOf("") }
     Card("Apps") {
-        Label("${chosen.size} of 5 chosen", color = Palette.SecondaryText)
+        Label("${chosen.size} of $limit chosen", color = Palette.SecondaryText)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (id in chosen) {
                 val name = installed.firstOrNull { it.first == id }?.second ?: id
                 GlassChip(name, true, { onApps(chosen - id) })
             }
         }
-        if (chosen.size < 5) {
+        if (chosen.size < limit) {
             Input(query, { query = it }, "Search your apps", icon = Lucide.Search)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 installed.filter { it.first !in chosen && it.second.contains(query.trim(), ignoreCase = true) }.take(12).forEach { (id, name) ->
@@ -428,5 +441,116 @@ private fun TasksField(tasks: List<Task>, onChange: ((WidgetConfig) -> WidgetCon
             }
         }
         if (tasks.any { it.done }) GlassButton("Clear finished", { onChange { it.copy(tasks = it.tasks.filter { task -> !task.done }) } }, Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun NamesField(names: List<String>, limit: Int, onNames: (List<String>) -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    fun add() {
+        // Several can be pasted at once, with commas or on separate lines.
+        val entries = text.split(',', '\n').map { it.trim().take(24) }.filter { it.isNotEmpty() }
+        if (entries.isEmpty()) return
+        onNames((names + entries).distinct().take(limit))
+        text = ""
+    }
+    Card("Names or choices") {
+        Label("${names.size} of $limit. People, places to eat, films: anything to pick from.", color = Palette.SecondaryText)
+        if (names.size < limit) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Input(text, { text = it }, "Add a name", Modifier.weight(1f), action = ImeAction.Send, onAction = ::add)
+                GlassIconButton(Lucide.Check, "Add name", ::add, enabled = text.isNotBlank())
+            }
+        }
+        for (name in names) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Label(name, Modifier.weight(1f))
+                GlassIconButton(Lucide.Trash2, "Delete $name", { onNames(names - name) })
+            }
+        }
+    }
+}
+
+/** The phone's own contact picker hands over just the chosen number, so no permission is needed. */
+@Composable
+private fun ContactsField(contacts: List<Contact>, limit: Int, onContacts: (List<Contact>) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val current by rememberUpdatedState(contacts)
+    val report by rememberUpdatedState(onContacts)
+    var failed by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(StartActivityForResult()) { result ->
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            val chosen = withContext(Dispatchers.IO) { context.readContact(uri) }
+            failed = chosen == null
+            if (chosen != null) report((current + chosen).distinct().take(limit))
+        }
+    }
+    Card(if (limit == 1) "Contact" else "Contacts") {
+        for (contact in contacts) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(contact.name, type = Type.Button)
+                    Label(contact.number, color = Palette.SecondaryText)
+                }
+                GlassIconButton(Lucide.X, "Remove ${contact.name}", { onContacts(contacts - contact) })
+            }
+        }
+        if (contacts.size < limit) {
+            GlassButton(
+                "Choose from contacts",
+                {
+                    try {
+                        pick.launch(Intent(Intent.ACTION_PICK, Phone.CONTENT_URI))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        failed = true
+                    }
+                },
+                Modifier.fillMaxWidth(), color = if (contacts.isEmpty()) Palette.Accent else null,
+            )
+        }
+        if (failed) Label("That contact couldn't be read. Try another one.", color = Palette.SecondaryText)
+        Label("Widgetzy keeps only the names and numbers you choose here.", type = Type.Caption, color = Palette.SecondaryText)
+    }
+}
+
+private fun Context.readContact(uri: Uri): Contact? = try {
+    contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME, Phone.NUMBER), null, null, null)?.use { row ->
+        if (row.moveToFirst()) Contact(row.getString(0).orEmpty().ifBlank { row.getString(1) }, row.getString(1)) else null
+    }
+} catch (_: SecurityException) {
+    null
+}
+
+@Composable
+private fun LinksField(links: List<Link>, limit: Int, places: Boolean, onLinks: (List<Link>) -> Unit) {
+    var title by rememberSaveable { mutableStateOf("") }
+    var target by rememberSaveable { mutableStateOf("") }
+    fun add() {
+        val address = target.trim()
+        if (address.isEmpty()) return
+        val full = if (places || "://" in address) address else "https://$address"
+        // Only web pages: other schemes could make a widget do things its owner didn't expect.
+        if (!places && Uri.parse(full).scheme !in setOf("https", "http")) return
+        onLinks((links + Link(title.trim().take(20).ifEmpty { if (places) address.substringBefore(',').take(20) else Uri.parse(full).host.orEmpty().removePrefix("www.") }, full)).take(limit))
+        title = ""
+        target = ""
+    }
+    Card(if (places) "Addresses" else "Web addresses") {
+        for (link in links) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Label(link.title, type = Type.Button)
+                    Label(link.target, color = Palette.SecondaryText, maxLines = 1)
+                }
+                GlassIconButton(Lucide.X, "Remove ${link.title}", { onLinks(links - link) })
+            }
+        }
+        if (links.size < limit) {
+            Input(title, { title = it }, if (places) "Name, such as Home" else "Name")
+            Input(target, { target = it }, if (places) "Street and city" else "example.com", onAction = ::add)
+            GlassButton("Add", ::add, Modifier.fillMaxWidth(), color = if (links.isEmpty()) Palette.Accent else null, enabled = target.isNotBlank())
+        }
     }
 }

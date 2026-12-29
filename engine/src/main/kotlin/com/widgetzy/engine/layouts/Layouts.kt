@@ -14,7 +14,9 @@ import kotlin.math.min
 typealias Layout = Frame.(WidgetData) -> Unit
 
 /** Every layout by widget id. Each one is a different arrangement of the shapes in [Frame]. */
-val LAYOUTS: Map<String, Layout> = CLOCKS + MUSIC + ALARMS + PICTURES + TOOLS + WEATHER + DEVICE + CALENDAR + LISTS + SKY
+val LAYOUTS: Map<String, Layout> = CLOCKS + MUSIC + ALARMS + PICTURES + TOOLS + WEATHER + DEVICE + CALENDAR + LISTS + SKY + GAMES +
+    MORE_CLOCKS + STYLED_CLOCKS + MORE_SKY + MORE_ALARMS + MORE_WEATHER + MORE_CALENDAR +
+    MORE_LISTS + WORDS + MORE_TOOLS + MORE_DEVICE + MORE_SENSORS + MORE_MUSIC + MORE_PICTURES
 
 /** Space between the card's edge and its content. */
 internal const val M = 16f

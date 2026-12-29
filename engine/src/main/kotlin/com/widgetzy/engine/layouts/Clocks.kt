@@ -12,13 +12,13 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.min
 
-private fun Frame.alarms() = tapAll(Action(Kind.ALARMS), "Open clock")
+internal fun Frame.alarms() = tapAll(Action(Kind.ALARMS), "Open clock")
 
 /** The city in a zone id: "America/New_York" is New York. */
 internal fun cityOf(zone: String) = zone.substringAfterLast('/').replace('_', ' ')
 
 /** Side of the largest square dial, and its top left corner. */
-private fun Frame.dial(margin: Float = 12f): Triple<Float, Float, Float> {
+internal fun Frame.dial(margin: Float = 12f): Triple<Float, Float, Float> {
     val side = min(w, h) - margin * 2
     return Triple((w - side) / 2, (h - side) / 2, side)
 }
@@ -213,7 +213,7 @@ internal val CLOCKS: Map<String, Layout> = mapOf(
 )
 
 /** An upright hand on a narrow strip whose middle is the pivot. */
-private fun Frame.needle(side: Float, length: Float, width: Float, color: Int) = sprite(width + 2, side) {
+internal fun Frame.needle(side: Float, length: Float, width: Float, color: Int) = sprite(width + 2, side) {
     stroke(w / 2, h / 2, w / 2, h * (0.5f - length) + width / 2, color, width)
 }
 
