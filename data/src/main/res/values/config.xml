@@ -1,0 +1,4 @@
+<resources>
+    <!-- MET Norway asks apps to name a contact address or website in every request. Set yours before release. -->
+    <string name="weather_contact" translatable="false"></string>
+</resources>

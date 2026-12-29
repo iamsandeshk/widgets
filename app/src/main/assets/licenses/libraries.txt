@@ -1,0 +1,5 @@
+Widgetzy uses these open source libraries, all under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0):
+
+Backdrop and Shapes, by Kyant
+AndroidX, Jetpack Compose, DataStore, Navigation and WorkManager, by The Android Open Source Project
+Kotlin, kotlinx.coroutines and kotlinx.serialization, by JetBrains

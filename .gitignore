@@ -1,0 +1,16 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+.DS_Store
+captures/
+# Secrets and project-specific config: never commit
+google-services.json
+*service-account*.json
+.env
+*.jks
+*.keystore
+!keystore/debug.keystore
+node_modules/
