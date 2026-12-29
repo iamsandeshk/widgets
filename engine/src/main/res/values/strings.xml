@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_small">Small widget, 2×2</string>
+    <string name="widget_strip">Strip widget, 4×1</string>
+    <string name="widget_wide">Wide widget, 4×2</string>
+    <string name="widget_large">Large widget, 4×4</string>
+    <string name="widget_small_about">Clocks, music, weather, photos and more in a small square</string>
+    <string name="widget_strip_about">Player bars, search, alarms and shortcuts in one row</string>
+    <string name="widget_wide_about">Clocks, players, forecasts and events in a wide card</string>
+    <string name="widget_large_about">Calculator, calendars, tasks and photo walls</string>
+    <string name="music_access">Widgetzy music widgets</string>
+    <string name="torch">Flashlight</string>
+    <string name="torch_on">Flashlight is on</string>
+    <string name="torch_off">Tap to turn it off</string>
+</resources>
